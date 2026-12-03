@@ -50,6 +50,15 @@ Conditions (`runFlow`'s and `repeat`'s `when`/`while`): `visible`, `notVisible`,
 (`platform`, `copiedText`), `json()`, `relativePoint()`, `console.log`, `http`
 (get, post, put, delete, request) and `faker` (Datafaker's common providers).
 
+Dates format as they do on Maestro: `Intl.DateTimeFormat` (`format`, `formatToParts`,
+`resolvedOptions`) and `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString`
+take a `timeZone` (from the computer's time zone database) and every option in `en-US`,
+the default. `en-GB`, `en-CA` and `sv-SE` format numeric dates and times
+(`toLocaleDateString('en-CA', { timeZone })` gives `2026-12-03`). Anything else, such as
+another locale, `era`, `dayPeriod` or a long time zone name outside North America, is an
+error that says so, never a date in the wrong format or time zone. The rest of `Intl`
+(`NumberFormat`, `Collator`...) is not there.
+
 ## Not supported
 
 - AI commands (`assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI`) and `--analyze`.

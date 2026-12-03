@@ -1,0 +1,8 @@
+# Intl and the locale methods with a timeZone, as Maestro's GraalJS gives them (issue #32): the
+# script runs in speedrun's JavaScript, not the page, so any device would do.
+url: http://127.0.0.1:8781/index.html
+name: Web Intl
+---
+- launchApp
+- runScript: scripts/intl.js
+- assertTrue: ${output.intl == ''}
