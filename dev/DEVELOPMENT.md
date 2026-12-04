@@ -31,6 +31,12 @@ what is still slow: `dev/TO_IMPROVE.md`.
   sheets, popups) counts: Android 17's status bar is Compose, and from v0.2.3 to v0.4.11 it
   emptied the cache before every read of every app (bench/app's lists read in ~85 ms
   against ~22 ms cached; Drag 17.4–18.1 s, now 16.5–16.7 s).
+  Walks leave out a node not visible to the user and what it holds, but for AndroidView's
+  holder (`androidx.compose.ui.viewinterop.`): while any accessibility service is enabled,
+  Compose reports it not visible, to keep TalkBack's focus off it, and the key service is one.
+  The views in it report their own visibility (an off-screen page's are left out there). A
+  React Native page in react-native-pager-view 9, a Compose `HorizontalPager` of AndroidViews,
+  read as an empty pager (issue #34).
   Two entry points share that logic (`Agent.kt`) and differ in how input is injected
   (`Injectors.kt`):
   - `ShellMain` (default): started with `app_process` as the shell user, which holds
