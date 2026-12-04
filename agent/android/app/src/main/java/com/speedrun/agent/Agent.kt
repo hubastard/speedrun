@@ -482,6 +482,20 @@ class Agent(private val ua: UiAutomation, private val injector: Injector) {
         else ua.serviceInfo = serviceInfo // setting it clears the cache
     }
 
+    /**
+     * Whether a walk leaves out [c] and what it holds. A node not visible to the user is left
+     * out, but for the view that hosts an Android view inside Compose (AndroidView's holder,
+     * `androidx.compose.ui.viewinterop.`): Compose reports it not visible while any
+     * accessibility service is enabled, to keep TalkBack's focus off it (AndroidComposeView's
+     * addAndroidView), and the key service is one. Its views report their own visibility, so
+     * the walk goes on into them: an off-screen page's are left out there. Without this, a
+     * React Native page in react-native-pager-view 9 (a Compose HorizontalPager of
+     * AndroidViews) read as an empty pager while the key service was on, and a session
+     * started on the screen read it only until the service was up (issue #34).
+     */
+    private fun hidden(c: AccessibilityNodeInfo): Boolean =
+        !c.isVisibleToUser && c.className?.startsWith("androidx.compose.ui.viewinterop.") != true
+
     private fun isCompose(n: AccessibilityNodeInfo): Boolean =
         n.className?.startsWith("androidx.compose.ui.platform.") == true ||
             n.availableExtraData.any { it.startsWith("androidx.compose.ui.semantics.") }
@@ -690,7 +704,7 @@ class Agent(private val ua: UiAutomation, private val injector: Injector) {
             if (app && !walkCompose && isCompose(n)) walkCompose = true
             for (i in n.childCount - 1 downTo 0) {
                 val c = child(n, i) ?: continue
-                if (!web && !c.isVisibleToUser) continue
+                if (!web && hidden(c)) continue
                 nodes.addLast(c)
                 depths.addLast(depth + 1)
                 inWebView.addLast(web)
@@ -1681,7 +1695,7 @@ class Agent(private val ua: UiAutomation, private val injector: Injector) {
                 states.add(st)
                 for (i in n.childCount - 1 downTo 0) {
                     val c = child(n, i) ?: continue
-                    if (!c.isVisibleToUser) continue
+                    if (hidden(c)) continue
                     nodes.addLast(c)
                     depths.addLast(depth + 1)
                 }
