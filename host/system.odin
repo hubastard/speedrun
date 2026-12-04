@@ -339,6 +339,7 @@ ios_set_permissions :: proc(r: ^Runner, app: string, perms: []Env_Pair) -> Err {
 		home := os.get_env("HOME", context.temp_allocator)
 		db := fmt.tprintf("%s/Library/Developer/CoreSimulator/Devices/%s/data/Library/TCC/TCC.db", home, r.dev.udid)
 		client := sql_quote(app)
+		major := ios_major(r.dev.name)
 		sql := strings.builder_make(context.temp_allocator)
 		strings.write_string(&sql, "BEGIN;")
 		for service, value in tcc {
@@ -353,8 +354,8 @@ ios_set_permissions :: proc(r: ^Runner, app: string, perms: []Env_Pair) -> Err {
 			fmt.sbprintf(&sql, "DELETE FROM access WHERE service = '%s' AND client = %s AND client_type = 0;", service, client)
 			if auth >= 0 {
 				fmt.sbprintf(&sql,
-					"INSERT INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) VALUES ('%s', %s, 0, %d, 2, 1, 0);",
-					service, client, auth)
+					"INSERT INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) VALUES ('%s', %s, 0, %d, 2, %d, 0);",
+					service, client, auth, tcc_auth_version(service, major))
 			}
 		}
 		strings.write_string(&sql, "COMMIT;")
@@ -383,6 +384,26 @@ ios_set_permissions :: proc(r: ^Runner, app: string, perms: []Env_Pair) -> Err {
 		ios_location_set[strings.clone(key, runtime.heap_allocator())] = location
 	}
 	return nil
+}
+
+// The auth_version tccd expects in a TCC row. iOS 27 takes a Photos row of version 1 as stale
+// and asks the user again ("Allow … to access your photo library?"), whatever its auth_value:
+// its prompt and `simctl privacy grant photos` write 2 (issue #31). Older runtimes keep 1, as
+// applesimutils writes, for every service.
+@(private = "file")
+tcc_auth_version :: proc(service: string, major: int) -> int {
+	return 2 if service == "kTCCServicePhotos" && major >= 27 else 1
+}
+
+// The iOS major version in a simulator's description ("<model> - iOS 27.2 - <udid>": the
+// simulator list's and the agent's INFO), 0 when it names none.
+ios_major :: proc(name: string) -> int {
+	_, found, rest := strings.partition(name, " - iOS ")
+	if found == "" do return 0
+	end := 0
+	for end < len(rest) && rest[end] >= '0' && rest[end] <= '9' do end += 1
+	v, _ := strconv.parse_int(rest[:end], 10)
+	return v
 }
 
 // When the screen holds "… Would Like to Send You Notifications", tap its button for

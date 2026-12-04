@@ -1,0 +1,10 @@
+# Issue #31: permissions all: allow grants Photos (on iOS 27, its TCC row needs auth_version
+# 2, else the app is asked again). RegressTest shows the authorization it finds at launch,
+# without asking.
+appId: com.speedrun.regresstest
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- assertVisible: "Photos: authorized"

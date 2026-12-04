@@ -4,7 +4,8 @@
 # else built here. The benchmarks are the bench/ submodule (hubastard/speedrun-bench). On iOS, the
 # simulator is booted with `speedrun fast-boot`, and a flow then clears the app's state. On the
 # web, speedrun's web flows (dev/flows/web) and the Real World App's journeys (bench/web) run in
-# Chrome and in Firefox. The JUnit reports and speedrun's debug output are kept as artifacts.
+# Chrome and in Firefox. Then the regression checks of dev/regressions run on the emulator and
+# the simulator. The JUnit reports and speedrun's debug output are kept as artifacts.
 # After a push to main (not a run started by hand), the record job adds the runs' times to the
 # bench-history branch, a row per push (bench/results.py ci), so a push that slowed a flow shows.
 name: Journey
@@ -123,7 +124,18 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb shell 'am force-stop $(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1 | cut -d/ -f1)'
             adb install -r bench/app/prebuilt/speedrun-bench.apk
-            ./speedrun test bench/journey/journey.yaml --format junit --output journey-android.xml --debug-output debug-android --flatten-debug-output
+            ./speedrun test bench/journey/journey.yaml --format junit --output journey-android.xml --debug-output debug-android --flatten-debug-output || touch journey.failed
+            dev/regressions/android-open-link.sh || touch regression-open-link.failed
+            dev/regressions/android-interrupt.sh || touch regression-interrupt.failed
+
+      # The action runs one script, so the journey and the regression checks (dev/regressions:
+      # openLink with a space, issue #29; an interrupted run's cleanup, issue #33) each leave a
+      # .failed file rather than stop it, and this step fails the job for any of them.
+      - name: Check the journey and the regression checks passed
+        if: always()
+        run: |
+          ls *.failed 2> /dev/null && exit 1
+          exit 0
 
       # What the record job needs to know about the run (bench/results.py ci-env).
       - name: Describe the run
@@ -233,6 +245,14 @@ jobs:
             | tee "$RUNNER_TEMP/sign-in.log"
           if grep "clear state: reinstalling" "$RUNNER_TEMP/sign-in.log"; then exit 1; fi
 
+      # Issues #30 (a frame beyond Int's range crashed the agent) and #31 (Photos not granted
+      # on iOS 27; on an older runtime that check passes either way): RegressTest, built here.
+      - name: Run the regression checks on the simulator
+        if: success() || failure()
+        env:
+          DEVICE: ${{ env.SIMULATOR }}
+        run: dev/regressions/ios.sh ./speedrun --format junit --output regressions-ios.xml --debug-output debug-regressions-ios --flatten-debug-output
+
       - name: Describe the run
         if: always()
         run: python3 bench/results.py ci-env bench-env.json --simulator "$SIMULATOR" --report journey-ios.xml:journey:ios:debug-ios
@@ -245,6 +265,8 @@ jobs:
             journey-ios.xml
             sign-in-ios.xml
             debug-ios
+            regressions-ios.xml
+            debug-regressions-ios
             bench-env.json
           if-no-files-found: ignore
 

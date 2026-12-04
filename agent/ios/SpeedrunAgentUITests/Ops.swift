@@ -88,10 +88,8 @@ final class Ops {
             let x = try conn.readI32(), y = try conn.readI32()
             let (index, frame) = onMain { screen.hit(x: x, y: y) }
             out.i32(index)
-            let ok = frame.origin.x.isFinite && frame.origin.y.isFinite && frame.width.isFinite && frame.height.isFinite
-            let r = ok ? frame : .zero
-            out.i32(Int32(clamping: Int(r.minX.rounded()))); out.i32(Int32(clamping: Int(r.minY.rounded())))
-            out.i32(Int32(clamping: Int(r.maxX.rounded()))); out.i32(Int32(clamping: Int(r.maxY.rounded())))
+            let r = pxRect(frame)
+            out.i32(r.l); out.i32(r.t); out.i32(r.r); out.i32(r.b)
         case 40...53:
             try spike.handle(op: op, conn: conn, out: &out)
         default:

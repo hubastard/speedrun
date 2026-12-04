@@ -1,0 +1,18 @@
+# Issue #29: openLink on Android runs `am start` through the device's shell with the link in
+# double quotes, as Maestro does: a link with a space is one -d argument, and a flow can append
+# am start's arguments after the link (here the intent flags a notification tap starts with).
+# On Speedrun Bench; android-open-link.sh then checks the flags the activity started with.
+appId: dev.speedrun.bench
+---
+- runFlow: ../../../bench/app/flows/_shared/guest.yaml
+- openLink: speedrunbench://product/7?q=two words
+- assertVisible:
+    id: product-name
+    text: "Trail Bottle"
+- evalScript: ${output.link = 'speedrunbench://product/3?from=notification'}
+- evalScript: ${output.clearTaskLink = output.link + '" -f 0x10008000 -d "' + output.link}
+- openLink:
+    link: ${output.clearTaskLink}
+- assertVisible:
+    id: product-name
+    text: "Trail Jacket"

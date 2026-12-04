@@ -157,10 +157,8 @@ final class Spike {
                       label: String, identifier: String, type: UInt, placeholder: String, title: String,
                       into w: inout Writer) {
         w.u16(UInt16(min(depth, 0xffff)))
-        let ok = frame.origin.x.isFinite && frame.origin.y.isFinite && frame.width.isFinite && frame.height.isFinite
-        let r = ok ? frame : .zero
-        w.i32(Int32(clamping: Int(r.minX.rounded()))); w.i32(Int32(clamping: Int(r.minY.rounded())))
-        w.i32(Int32(clamping: Int(r.maxX.rounded()))); w.i32(Int32(clamping: Int(r.maxY.rounded())))
+        let r = pxRect(frame)
+        w.i32(r.l); w.i32(r.t); w.i32(r.r); w.i32(r.b)
         w.u8((enabled ? 2 : 0) | (focused ? 4 : 0) | (selected ? 64 : 0))
         w.str(value); w.str(label); w.str(identifier); w.str(String(type)); w.str(placeholder); w.str(title)
     }
@@ -180,8 +178,8 @@ final class Spike {
             if found { frame = element.frame }
         }
         out.u8(found ? 1 : 0)
-        out.i32(Int32(clamping: Int(frame.minX))); out.i32(Int32(clamping: Int(frame.minY)))
-        out.i32(Int32(clamping: Int(frame.maxX))); out.i32(Int32(clamping: Int(frame.maxY)))
+        let r = pxRect(frame)
+        out.i32(r.l); out.i32(r.t); out.i32(r.r); out.i32(r.b)
     }
 
     private func idle(mode: UInt8, timeoutMs: Int, out: inout Writer) throws {

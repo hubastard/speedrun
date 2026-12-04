@@ -19,6 +19,24 @@
 // and is waited for.
 import XCTest
 
+/// A coordinate in whole points, for the wire: clamped while it is still floating point.
+/// Int(_:) traps on a finite value beyond Int's range before Int32(clamping:) can clamp it, and
+/// XCTest reports such frames: FlashList 2.x's sticky-header container sits at about -1e19
+/// with no header pushed, and every read of that screen crashed the runner (issue #30). NaN
+/// reads 0 (min and max would pass it through to the trap); infinities clamp.
+@inline(__always) func px(_ v: CGFloat) -> Int32 {
+    if v.isNaN { return 0 }
+    return Int32(min(max(v.rounded(), CGFloat(Int32.min)), CGFloat(Int32.max)))
+}
+
+/// A frame's left, top, right and bottom in whole points; a frame with a coordinate that is not
+/// finite reads as zero.
+func pxRect(_ f: CGRect) -> (l: Int32, t: Int32, r: Int32, b: Int32) {
+    let finite = f.origin.x.isFinite && f.origin.y.isFinite && f.width.isFinite && f.height.isFinite
+    let r = finite ? f : .zero
+    return (px(r.minX), px(r.minY), px(r.maxX), px(r.maxY))
+}
+
 final class Screen {
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private var foregroundID = ""
@@ -253,7 +271,7 @@ final class Screen {
             count += 1
             if out.count < 40 {
                 let f = n.frame
-                out.append("\(depth):\(typeName(n.elementType)) \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+                out.append("\(depth):\(typeName(n.elementType)) \(px(f.minX)),\(px(f.minY)) \(px(f.width))x\(px(f.height))")
             }
             stack.append(contentsOf: n.children.reversed().map { ($0, depth + 1) })
         }
@@ -271,13 +289,13 @@ final class Screen {
         let w = root.frame.width, h = root.frame.height
         var out: [String] = []
         for (fx, fy) in [(0.5, 0.5), (0.3, 0.62), (0.7, 0.62), (0.5, 0.8)] {
-            let p = CGPoint(x: Int(w * fx), y: Int(h * fy))
+            let p = CGPoint(x: Int(px(w * fx)), y: Int(px(h * fy)))
             guard let e = Private.elementAt(p, in: app) else { out.append("\(Int(p.x)),\(Int(p.y)) nothing"); continue }
             let attrs = Private.attributes(of: e, keys.compactMap { $0 })
             func value(_ k: Int) -> Any? { keys[k].flatMap { attrs?[$0] } }
             let kind = (value(0) as? NSNumber).flatMap { XCUIElement.ElementType(rawValue: $0.uintValue) }.map(typeName)
                 ?? "kind \(value(0).map { "\($0) (\(type(of: $0)))" } ?? "not given")"
-            let frame = Private.frame(of: e).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "?"
+            let frame = Private.frame(of: e).map { "\(px($0.minX)),\(px($0.minY)) \(px($0.width))x\(px($0.height))" } ?? "?"
             out.append("\(Int(p.x)),\(Int(p.y)) \(kind) \"\(value(1) as? String ?? "")\" id \"\(value(2) as? String ?? "")\" \(frame)")
         }
         return out.joined(separator: " | ")
@@ -373,11 +391,7 @@ final class Screen {
         if s.hasFocus || Self.keyboardFocused(s) { flags |= 4 }
         if (checkable && value == "1") || Self.spelledChecked(value) { flags |= 16 }
         if s.isSelected { flags |= 64 }
-        let f = s.frame
-        let finite = f.origin.x.isFinite && f.origin.y.isFinite && f.width.isFinite && f.height.isFinite
-        let r = finite ? f : .zero
-        let l = Int32(clamping: Int(r.minX.rounded())), t = Int32(clamping: Int(r.minY.rounded()))
-        let rr = Int32(clamping: Int(r.maxX.rounded())), b = Int32(clamping: Int(r.maxY.rounded()))
+        let (l, t, rr, b) = pxRect(s.frame)
 
         w.u16(UInt16(min(depth, 0xffff)))
         w.i32(l); w.i32(t); w.i32(rr); w.i32(b)

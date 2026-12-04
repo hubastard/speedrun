@@ -997,7 +997,8 @@ options:
   --instrument        Android: run the agent as an instrumentation (~60 ms slower per action)
 Starts the agent on the device, runs, then stops it; on iOS the agent stays up for the next
 run (starting it takes seconds) and stops after 10 idle minutes (SPEEDRUN_IDLE_S). On Android,
-animations are turned off, as for any UI test, and stay off; on iOS, apps that launchApp
+animations are turned off, as for any UI test, and put back as they were afterwards (after
+an interrupted run, by the next run); on iOS, apps that launchApp
 starts run their UIKit animations 10x faster.`
 
 // --flow runs a flow file; exit status 0 if it passed. On a terminal the output is a live

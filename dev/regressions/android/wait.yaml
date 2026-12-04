@@ -1,0 +1,7 @@
+# Keeps speedrun busy for two minutes (the text never shows), to be interrupted.
+appId: com.android.settings
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Speedrun regression text that never shows
+    timeout: 120000

@@ -111,9 +111,10 @@ Device :: struct {
 	motion_was: Maybe(bool), // iOS: as it was before this run changed it, restored by device_stop
 	motion_writer:  os.Process, // iOS: the `defaults write` setting it, while motion_writing
 	motion_writing: bool,
-	scales_was:     string, // Android: the three animation scales as found (device_prepare), "" when as wanted
+	scales_was:     string, // Android: the three animation scales as found (device_prepare), "" when as wanted; heap-allocated
+	scales_kept:    bool, // Android: device_prepare ran, so SCALES_FILE is on the device for device_stop to delete
 	keys_on:        bool, // Android: this run turned the key service on (key_service_on)
-	a11y_was:       string, // Android: accessibility_enabled as found, when the key service changed it
+	a11y_was:       string, // Android: accessibility_enabled as found, when the key service changed it; heap-allocated
 }
 
 // The device adb talks to (--device); empty: adb's default (ANDROID_SERIAL, or the only one).
@@ -195,8 +196,26 @@ adb :: proc(args: ..string) -> (out: string, ok: bool) {
 @(private = "file")
 ANIMATION_SCALES :: [3]string{"window_animation_scale", "transition_animation_scale", "animator_duration_scale"}
 
+// The scales as the first run found them, kept on the device until they are put back (issue
+// #33): a run that ends before device_stop does (kill -9, a crash, a lost USB cable) left them
+// at 0, and the next run found 0, as wanted, so nothing put them back ever again. A run reads
+// this file instead of the current values when it is there, and device_stop deletes it.
+@(private = "file")
+SCALES_FILE :: "/data/local/tmp/speedrun-animation-scales"
+
+// Device fields that device_stop frees (scales_was, a11y_was) are allocated here, not in
+// context.allocator: device_stop also runs from on_signal, with the default context, and
+// `speedrun test` prepares the device with an arena as context.allocator. Freeing the arena's
+// string with the heap allocator crashed the Ctrl-C cleanup (macOS: "pointer being freed was
+// not allocated") before it put the animations back or stopped the agent (issue #33).
+@(private = "file")
+device_alloc :: proc() -> runtime.Allocator {
+	return runtime.heap_allocator()
+}
+
 // Leaves the device ready for a UiAutomation client: the animation scales --animations wants
-// (off by default, as for any UI test; as they were found kept in d.scales_was) and no agent
+// (off by default, as for any UI test; as they were found kept in d.scales_was, and in
+// SCALES_FILE on the device, unless an interrupted run's copy is there already) and no agent
 // of an earlier run left holding the UiAutomation slot. Copies of other agent builds are
 // deleted; present reports whether this build's is already there.
 device_prepare :: proc(d: ^Device) -> (present: bool, err: string) {
@@ -206,8 +225,9 @@ device_prepare :: proc(d: ^Device) -> (present: bool, err: string) {
 	scale := android_scale()
 	script := strings.concatenate({
 		"echo serialno $(getprop ro.boot.serialno); ",
-		"echo scales $(settings get global window_animation_scale) $(settings get global transition_animation_scale) ",
-		"$(settings get global animator_duration_scale); ",
+		"if [ -s ", SCALES_FILE, " ]; then echo scales $(cat ", SCALES_FILE, "); else ",
+		"s=\"$(settings get global window_animation_scale) $(settings get global transition_animation_scale) ",
+		"$(settings get global animator_duration_scale)\"; echo scales $s; echo \"$s\" > ", SCALES_FILE, "; fi; ",
 		"settings put global window_animation_scale ", scale, "; settings put global transition_animation_scale ", scale,
 		"; settings put global animator_duration_scale ", scale, "; ",
 		STOP_AGENTS, "; ", STOP_MAESTRO_DRIVER, "; ",
@@ -230,7 +250,8 @@ device_prepare :: proc(d: ^Device) -> (present: bool, err: string) {
 		}
 	}
 	// "scales 1 1 1" ("null" for one never set, which Android reads as 1). Already as wanted:
-	// nothing to put back. A run that prepares twice (bench) keeps what the first found.
+	// nothing to put back. A run that prepares twice (bench) keeps what the first found. After
+	// an interrupted run these are the values it found (SCALES_FILE), not the 0s it left.
 	for line in strings.split_lines(out, context.temp_allocator) {
 		if !strings.has_prefix(line, "scales ") do continue
 		scales := strings.trim_space(line[len("scales "):])
@@ -241,7 +262,8 @@ device_prepare :: proc(d: ^Device) -> (present: bool, err: string) {
 			if v == "null" do f, ok = 1, true
 			if !ok || f != want do as_wanted = false
 		}
-		if d.scales_was == "" && !as_wanted do d.scales_was = strings.clone(scales)
+		if d.scales_was == "" && !as_wanted do d.scales_was = strings.clone(scales, device_alloc())
+		d.scales_kept = true
 	}
 	return strings.contains(out, "present"), ""
 }
@@ -281,10 +303,11 @@ android_scale :: proc() -> string {
 	return "0"
 }
 
-// The shell commands that put the animation scales back as device_prepare found them.
+// The shell commands that put the animation scales back as device_prepare found them, and
+// delete SCALES_FILE (also when there was nothing to put back: it is written either way).
 @(private = "file")
 restore_scales :: proc(d: ^Device) -> string {
-	if d.scales_was == "" do return ""
+	if !d.scales_kept do return ""
 	b := strings.builder_make(context.temp_allocator)
 	keys := ANIMATION_SCALES
 	for v, i in strings.fields(d.scales_was, context.temp_allocator) {
@@ -297,8 +320,9 @@ restore_scales :: proc(d: ^Device) -> string {
 			fmt.sbprintf(&b, "settings put global %s %s; ", key, v)
 		}
 	}
-	delete(d.scales_was)
-	d.scales_was = ""
+	if d.scales_was != "" do delete(d.scales_was, device_alloc())
+	d.scales_was, d.scales_kept = "", false
+	fmt.sbprintf(&b, "rm -f %s; ", SCALES_FILE)
 	return strings.to_string(b)
 }
 
@@ -339,7 +363,7 @@ key_service_on :: proc(d: ^Device, verbose: bool) {
 	for line in strings.split_lines(out, context.temp_allocator) {
 		if !strings.has_prefix(line, "a11y ") do continue
 		d.keys_on = true
-		if was := strings.trim_space(line[len("a11y "):]); was != "1" do d.a11y_was = strings.clone(was)
+		if was := strings.trim_space(line[len("a11y "):]); was != "1" do d.a11y_was = strings.clone(was, device_alloc())
 	}
 }
 
@@ -360,7 +384,7 @@ key_service_off :: proc(d: ^Device) -> string {
 	case "null": strings.write_string(&b, "cmd settings delete secure accessibility_enabled > /dev/null; ")
 	case "0":    strings.write_string(&b, "cmd settings put secure accessibility_enabled 0; ")
 	}
-	if d.a11y_was != "" do delete(d.a11y_was)
+	if d.a11y_was != "" do delete(d.a11y_was, device_alloc())
 	d.a11y_was = ""
 	return strings.to_string(b)
 }
