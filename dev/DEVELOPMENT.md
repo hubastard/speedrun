@@ -1391,6 +1391,20 @@ Known differences in how, not what:
   agent (no extra round trip; nothing when they were as wanted already; `null`, never set,
   reads as 1). `session stop` waits for the session process to exit, so the device is back
   as it was when the command returns.
+- The scales as found are kept on the device while the run lasts
+  (`/data/local/tmp/speedrun-scales`: the scale the run set, then the three it found), not in
+  the host's memory: a run that could not put them back (`kill -9`, a crash, a closed
+  terminal) leaves the file, and the next run on that device keeps what it holds as the
+  scales found, so they come back when that run ends (issue #33). The file is believed only
+  while the three scales are still what its run set: changed since (by hand, by another
+  tool), they are kept as they are now. Nothing puts them back between a killed run and the
+  next one: that would take a process on the device that outlives the host's.
+- `device_stop` also runs in the signal handler (Ctrl-C, SIGTERM), under
+  `runtime.default_context()`: the heap allocator, where a run's is an arena
+  (`run_test_cli`). It must free nothing the run allocated: freeing the run's copy of the
+  scales there aborted speedrun (exit 134, depending on what the arena held before the
+  string) before any `adb` command had run, so the scales stayed at 0, the agent up and the
+  forward in place (issue #33).
 - `--animations` (`Animations` in device.odin) is one setting for all three platforms, each
   with its default (`animations_for`): Android `off`, iOS `fast` (UIKit's
   `UIAnimationDragCoefficient` 0.1), the web `normal`. `off` adds iOS's Reduce Motion and,
