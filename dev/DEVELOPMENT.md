@@ -139,7 +139,8 @@ what is still slow: `dev/TO_IMPROVE.md`.
     prints their progress (see below).
   - `js.odin`, `js/`: JavaScript for flows, on QuickJS-ng (vendored in `js/quickjs-ng`, MIT):
     `engine.c` wraps it, `prelude.js` sets up what flow scripts see, including `faker`
-    with Datafaker's English word lists (`js/datafaker`, Apache-2.0).
+    with Datafaker's English word lists (`js/datafaker`, Apache-2.0) and `Intl.DateTimeFormat`
+    with ICU 76's date data (`js/intl`, Unicode-3.0; see below).
   - `system.odin`: commands that change the device rather than tap the app (permissions,
     launch arguments, orientation, dark and airplane mode, location, media, recording).
   - `image.odin`, `image/`: screenshot cropping and comparison, with stb_image (vendored,
@@ -555,6 +556,22 @@ Supported:
   `number`, `lorem`, `text`, `phoneNumber`, `color`, `company`, `bool`), with its English
   word lists; another provider or method fails the command, naming the call. `inputRandom*`
   draw from the same generators.
+- `Intl.DateTimeFormat` and Date's `toLocaleString`, `toLocaleDateString` and
+  `toLocaleTimeString` (issue #32) give GraalJS 24.2's text, which ICU 76 makes. `prelude.js`
+  does what GraalJS does with ICU: a skeleton from the options ("yMMMMd"), the pattern ICU's
+  DateTimePatternGenerator picks for it from the locale's patterns (that generator is ported
+  in `prelude.js`, its choices and adjustments as ICU4J 76 makes them), the date and time
+  styles' patterns, then the pattern formatted with the locale's names (months in their
+  format and stand-alone forms, weekdays, eras, AM/PM, flexible day periods) and time zone
+  names (metazones as ICU maps zones to them). The data is ICU's own, `js/intl/data.json`
+  (270 KB: 332 locales of 36 languages, each stored as its differences from a related one),
+  which the engine hands the prelude when a script first formats a date (4 ms, then nothing).
+  `dev/intl/generate.sh` writes it with `dev/intl/IntlData.java` and ICU4J 76.1, reading the
+  generator's own tables by reflection, so the port picks from exactly what ICU has. Left
+  out: languages whose dates use other digits or calendars, generic zone names and long zone
+  names but in English (they would add 500 KB). Checked against GraalJS 24.2 on 260,000
+  dates, option sets, locales and zones: the same text, but for what is left out and where
+  its time zone data is older than the computer's. `dev/flows/web/intl.yaml` keeps a sample.
 - YAML as Maestro's parser reads it: a plain (unquoted) value containing `: ` is an error
   ("mapping values are not allowed here"); quote it.
 

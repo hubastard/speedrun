@@ -53,6 +53,7 @@ LICENSES ::
 	"\n==== speedrun: Apache License 2.0\n\n" + #load("../LICENSE", string) +
 	"\n==== QuickJS-ng: MIT License\n\n" + #load("js/quickjs-ng/LICENSE", string) +
 	"\n==== Datafaker: Apache License 2.0\n\n" + #load("js/datafaker/LICENSE", string) +
+	"\n==== ICU: Unicode License V3\n\n" + #load("js/intl/LICENSE", string) +
 	"\n==== stb_image, stb_image_write\n\n" + #load("image/build/LICENSE.txt", string) +
 	"\n==== SimSlim: MIT License\n\n" + #load("fast_boot/LICENSE", string)
 

@@ -50,22 +50,26 @@ Conditions (`runFlow`'s and `repeat`'s `when`/`while`): `visible`, `notVisible`,
 (`platform`, `copiedText`), `json()`, `relativePoint()`, `console.log`, `http`
 (get, post, put, delete, request) and `faker` (Datafaker's common providers).
 
-Dates format as Maestro's GraalJS (ICU 76) formats them, character for character, with its
-narrow no-break space (U+202F) before AM and PM: `Intl.DateTimeFormat` (`format`,
-`formatToParts`, `resolvedOptions`, `supportedLocalesOf`) and `toLocaleString`,
-`toLocaleDateString` and `toLocaleTimeString` take a `timeZone`, in any case (from the
-computer's time zone database: `/usr/share/zoneinfo`, or `TZDIR`), and every option in
-`en-US`, the default. `en-GB`, `en-CA` and `sv-SE` format numeric dates and times, parts of
-them too, and offsets (`toLocaleDateString('en-CA', { timeZone })` gives `2026-12-03`).
-Without a `timeZone`, times are in the computer's time zone, as `getHours()` has them. Unlike
+Dates format as Maestro's GraalJS (ICU 76) formats them, character for character, with ICU's
+own data: `Intl.DateTimeFormat` (`format`, `formatToParts`, `resolvedOptions`,
+`supportedLocalesOf`) and `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString`, with
+every option, in the locales of 36 languages and every region ICU has for them (`fr-CA`,
+`es-MX`, `zh-TW`...): English, French, German, Spanish, Italian, Portuguese, Dutch, Swedish,
+Danish, Norwegian, Finnish, Polish, Czech, Slovak, Hungarian, Romanian, Greek, Turkish, Russian,
+Ukrainian, Bulgarian, Croatian, Serbian, Slovenian, Estonian, Latvian, Lithuanian, Catalan,
+Japanese, Chinese, Korean, Vietnamese, Indonesian, Malay, Hindi and Hebrew
+(`toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })` gives `3. Dezember`). A
+locale ICU lacks falls back as in Maestro (`fr-US` formats as `fr`). A `timeZone` is named in
+any case, and its rules come from the computer's time zone database (`/usr/share/zoneinfo`, or
+`TZDIR`); without one, times are in the computer's time zone, as `getHours()` has them. Unlike
 Maestro, the default locale is always `en-US` (Maestro's is the computer's), and
-`resolvedOptions().timeZone` is the database's name (`Asia/Kolkata`, where ICU says
-`Asia/Calcutta`). The rules of a zone are the computer's database's, which may be newer than
-the ICU data inside Maestro. Anything else, such as another locale, calendar or numbering
-system, `era`, `dayPeriod`, a long time zone name outside North America or fields with a gap
-between them (an hour and a second without a minute), is an error that says so, never a date
-in another format or time zone; so is a computer without a time zone database (it names the
-`tzdata` package and `TZDIR`). The rest of `Intl` (`NumberFormat`, `Collator`...) is not
+`supportedLocalesOf` lists only the locales speedrun formats. The rules of a zone are the
+computer's database's, which may be newer than the ICU data inside Maestro. An error that says
+so, never a date in another format or time zone: another language (such as Arabic, Persian or
+Thai), calendar or numbering system, the generic time zone names (`shortGeneric`,
+`longGeneric`), a long time zone name (`timeZoneName: 'long'`, `timeStyle: 'full'`) outside
+English (UTC's work in every language), and a computer without a time zone database (it names
+the `tzdata` package and `TZDIR`). The rest of `Intl` (`NumberFormat`, `Collator`...) is not
 there.
 
 ## Not supported

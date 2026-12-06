@@ -1,7 +1,7 @@
 // speedrun's JavaScript engine: QuickJS-ng (quickjs-ng/, v0.17.0) behind a small C API for
 // the Odin host (host/js.odin). What scripts see is set up by prelude.js; this file creates
-// the engine, hands prelude.js its natives (log, http, zone, localZone) and calls the object it
-// returns.
+// the engine, hands prelude.js its natives (log, http, zone, localZone, intlData) and calls the
+// object it returns.
 // build.sh compiles it with QuickJS-ng into js/build/libspeedrunjs.a.
 #include <dirent.h>
 #include <stdio.h>
@@ -25,6 +25,8 @@ typedef struct sr_js {
 	sr_log_fn log;
 	sr_http_fn http;
 	void *user;
+	const char *intl; // js/intl/data.json, for intlData (the host's: not copied)
+	size_t intl_len;
 } sr_js;
 
 static char *copy_out(const char *s, size_t len, size_t *out_len) {
@@ -179,6 +181,13 @@ static JSValue native_local_zone(JSContext *ctx, JSValueConst this_val, int argc
 	return z ? JS_NewString(ctx, z + 9) : JS_NULL;
 }
 
+// ICU's data for prelude.js's Intl (js/intl/data.json), read when a script first formats a date.
+static JSValue native_intl_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+	(void)this_val, (void)argc, (void)argv;
+	sr_js *e = JS_GetContextOpaque(ctx);
+	return JS_NewStringLen(ctx, e->intl ? e->intl : "", e->intl ? e->intl_len : 0);
+}
+
 void sr_js_free(sr_js *e) {
 	if (!e) return;
 	if (e->ctx) {
@@ -189,9 +198,10 @@ void sr_js_free(sr_js *e) {
 	free(e);
 }
 
-// A new engine with prelude.js evaluated. NULL on failure, with *err (malloc'd) saying why.
-sr_js *sr_js_new(const char *prelude, size_t prelude_len, const char *platform, sr_log_fn log,
-                 sr_http_fn http, void *user, char **err) {
+// A new engine with prelude.js evaluated; intl: js/intl/data.json, which must outlive it. NULL
+// on failure, with *err (malloc'd) saying why.
+sr_js *sr_js_new(const char *prelude, size_t prelude_len, const char *intl, size_t intl_len, const char *platform,
+                 sr_log_fn log, sr_http_fn http, void *user, char **err) {
 	*err = NULL;
 	sr_js *e = calloc(1, sizeof *e);
 	if (!e) return NULL;
@@ -199,6 +209,8 @@ sr_js *sr_js_new(const char *prelude, size_t prelude_len, const char *platform, 
 	e->log = log;
 	e->http = http;
 	e->user = user;
+	e->intl = intl;
+	e->intl_len = intl_len;
 	e->rt = JS_NewRuntime();
 	e->ctx = e->rt ? JS_NewContext(e->rt) : NULL;
 	if (!e->ctx) {
@@ -223,6 +235,7 @@ sr_js *sr_js_new(const char *prelude, size_t prelude_len, const char *platform, 
 	JS_SetPropertyStr(ctx, natives, "http", JS_NewCFunction(ctx, native_http, "http", 1));
 	JS_SetPropertyStr(ctx, natives, "zone", JS_NewCFunction(ctx, native_zone, "zone", 1));
 	JS_SetPropertyStr(ctx, natives, "localZone", JS_NewCFunction(ctx, native_local_zone, "localZone", 0));
+	JS_SetPropertyStr(ctx, natives, "intlData", JS_NewCFunction(ctx, native_intl_data, "intlData", 0));
 	JS_SetPropertyStr(ctx, natives, "platform", JS_NewString(ctx, platform));
 	e->api = JS_Call(ctx, fn, JS_UNDEFINED, 1, (JSValueConst *)&natives);
 	JS_FreeValue(ctx, natives);

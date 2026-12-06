@@ -28,6 +28,7 @@ cp LICENSE NOTICE "$stage/"
 mkdir -p "$stage/licenses"
 cp host/js/quickjs-ng/LICENSE "$stage/licenses/quickjs-ng.txt"
 cp host/js/datafaker/LICENSE "$stage/licenses/datafaker.txt"
+cp host/js/intl/LICENSE "$stage/licenses/icu.txt"
 cp host/image/build/LICENSE.txt "$stage/licenses/stb.txt"
 cp host/fast_boot/LICENSE "$stage/licenses/simslim.txt"
 if command -v xcodebuild > /dev/null; then

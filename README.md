@@ -278,5 +278,6 @@ on fixes, issue triage and new features, and for the hardware every release is t
 
 Speedrun is licensed under the [Apache License 2.0](LICENSE). It includes
 [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (MIT),
-[Datafaker](https://github.com/datafaker-net/datafaker)'s English word lists (Apache-2.0) and
+[Datafaker](https://github.com/datafaker-net/datafaker)'s English word lists (Apache-2.0),
+[ICU](https://icu.unicode.org)'s date data (Unicode-3.0) and
 [stb_image](https://github.com/nothings/stb) (public domain or MIT): see [NOTICE](NOTICE).

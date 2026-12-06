@@ -30,7 +30,7 @@ Js_Http :: #type proc "c" (user: rawptr, request: [^]u8, len: c.size_t) -> [^]u8
 
 @(default_calling_convention = "c", private = "file")
 foreign js_lib {
-	sr_js_new :: proc(prelude: [^]u8, prelude_len: c.size_t, platform: cstring, log: Js_Log, http: Js_Http, user: rawptr, err: ^[^]u8) -> ^Js ---
+	sr_js_new :: proc(prelude: [^]u8, prelude_len: c.size_t, intl: [^]u8, intl_len: c.size_t, platform: cstring, log: Js_Log, http: Js_Http, user: rawptr, err: ^[^]u8) -> ^Js ---
 	sr_js_free :: proc(e: ^Js) ---
 	sr_js_call :: proc(e: ^Js, method: cstring, arg: [^]u8, arg_len: c.size_t, out: ^[^]u8, out_len: ^c.size_t) -> c.int ---
 	sr_js_free_text :: proc(s: [^]u8) ---
@@ -41,6 +41,10 @@ PRELUDE :: #load("js/prelude.js", string)
 // Datafaker's English word lists, for `faker` and inputRandom* (Apache-2.0, js/datafaker/LICENSE).
 @(private = "file")
 FAKER_DATA :: #load("js/datafaker/data.json", string)
+// ICU 76's data for Intl.DateTimeFormat (Unicode-3.0, js/intl/LICENSE): written by
+// dev/intl/IntlData.java, read by the engine when a script first formats a date.
+@(private = "file")
+INTL_DATA :: #load("js/intl/data.json", string)
 
 // Runs `script` in the flow's engine: its value as `${...}` takes it (a string as it is,
 // anything else in its display form), or the message of what it threw.
@@ -69,7 +73,7 @@ js_start :: proc(r: ^Runner) -> Err {
 	if r.js == nil {
 		msg: [^]u8
 		platform: cstring = "ios" if r.dev.platform == .IOS else "web" if r.dev.platform == .Web else "android"
-		r.js = sr_js_new(raw_data(PRELUDE), len(PRELUDE), platform, js_log, js_http, r, &msg)
+		r.js = sr_js_new(raw_data(PRELUDE), len(PRELUDE), raw_data(INTL_DATA), len(INTL_DATA), platform, js_log, js_http, r, &msg)
 		if r.js == nil {
 			e := strings.clone(string(cstring(msg)), r.alloc) if msg != nil else "out of memory"
 			sr_js_free_text(msg)
