@@ -6,6 +6,7 @@ The journey and the web flows as Speedrun's CI ran them after each push to `main
 
 | Commit | Date | Journey, Android | Journey, iOS | Speedrun's web flows, Chrome | Speedrun's web flows, Firefox | Real World App, Chrome | Real World App, Firefox |
 |---|---|---|---|---|---|---|---|
+| [`333b276`](https://github.com/hubastard/speedrun/commit/333b27635e7380be4bd89681d48fcb0ce3356308) Journey: regression checks for issues #29 to #33 on the emul | 2026-12-06 00:23 | 57.3 s ▲ +38% | 39.9 s | 3.15 s | 4.15 s | 6.66 s | 9.28 s |
 | [`d24064f`](https://github.com/hubastard/speedrun/commit/d24064f748fb3fd8c77f0c74091f710b31f60daa) Merge pull request #36 from EmiloTypo/android-restore-animat | 2026-12-06 00:19 | 55.3 s ▲ +33% | 45.4 s | 3.17 s | 4.21 s | 7.03 s ▲ +33% | 11.08 s ▲ +41% |
 | [`6c5469b`](https://github.com/hubastard/speedrun/commit/6c5469b20705b7b5e1a8ce9e8f133ba384bf416a) Merge pull request #28 from hubastard/dependabot/gradle/agen | 2026-12-04 11:38 | 40.8 s | 45.4 s | 3.16 s | 3.67 s | 5.29 s | 7.85 s |
 | [`0738edc`](https://github.com/hubastard/speedrun/commit/0738edc27ae0122ddb84aee8380501ed9ea377bf) Merge pull request #35 from nathankim0/fix-compose-interop | 2026-12-04 11:23 | 41.4 s ▼ −16% | 51.5 s ▲ +28% | 3.12 s | 3.77 s | 6.70 s ▲ +22% | 9.41 s ▲ +25% |
