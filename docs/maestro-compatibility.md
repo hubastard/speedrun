@@ -50,6 +50,24 @@ Conditions (`runFlow`'s and `repeat`'s `when`/`while`): `visible`, `notVisible`,
 (`platform`, `copiedText`), `json()`, `relativePoint()`, `console.log`, `http`
 (get, post, put, delete, request) and `faker` (Datafaker's common providers).
 
+Dates format as Maestro's GraalJS (ICU 76) formats them, character for character, with its
+narrow no-break space (U+202F) before AM and PM: `Intl.DateTimeFormat` (`format`,
+`formatToParts`, `resolvedOptions`, `supportedLocalesOf`) and `toLocaleString`,
+`toLocaleDateString` and `toLocaleTimeString` take a `timeZone`, in any case (from the
+computer's time zone database: `/usr/share/zoneinfo`, or `TZDIR`), and every option in
+`en-US`, the default. `en-GB`, `en-CA` and `sv-SE` format numeric dates and times, parts of
+them too, and offsets (`toLocaleDateString('en-CA', { timeZone })` gives `2026-12-03`).
+Without a `timeZone`, times are in the computer's time zone, as `getHours()` has them. Unlike
+Maestro, the default locale is always `en-US` (Maestro's is the computer's), and
+`resolvedOptions().timeZone` is the database's name (`Asia/Kolkata`, where ICU says
+`Asia/Calcutta`). The rules of a zone are the computer's database's, which may be newer than
+the ICU data inside Maestro. Anything else, such as another locale, calendar or numbering
+system, `era`, `dayPeriod`, a long time zone name outside North America or fields with a gap
+between them (an hour and a second without a minute), is an error that says so, never a date
+in another format or time zone; so is a computer without a time zone database (it names the
+`tzdata` package and `TZDIR`). The rest of `Intl` (`NumberFormat`, `Collator`...) is not
+there.
+
 ## Not supported
 
 - AI commands (`assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI`) and `--analyze`.

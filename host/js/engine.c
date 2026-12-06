@@ -1,9 +1,15 @@
 // speedrun's JavaScript engine: QuickJS-ng (quickjs-ng/, v0.17.0) behind a small C API for
 // the Odin host (host/js.odin). What scripts see is set up by prelude.js; this file creates
-// the engine, hands prelude.js its natives (log, http) and calls the object it returns.
+// the engine, hands prelude.js its natives (log, http, zone, localZone) and calls the object it
+// returns.
 // build.sh compiles it with QuickJS-ng into js/build/libspeedrunjs.a.
+#include <dirent.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "quickjs-ng/quickjs.h"
 
@@ -78,6 +84,101 @@ static JSValue native_http(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 	return v;
 }
 
+// Whether dir holds a tz database: a directory with UTC in it (or Etc/UTC).
+static int zone_database(const char *dir) {
+	char path[1100];
+	struct stat st;
+	snprintf(path, sizeof path, "%s/UTC", dir);
+	if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) return 1;
+	snprintf(path, sizeof path, "%s/Etc/UTC", dir);
+	return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+// A time zone from the system's tz database (TZDIR, else /usr/share/zoneinfo), for prelude.js's
+// Intl.DateTimeFormat: {name, data}, the name as the database spells it and its TZif file as an
+// ArrayBuffer; null when the database has no such zone; {missing: directory} when there is no
+// database. A name matches in any case, as ICU's names do, on any file system: each of its parts
+// is looked up in its directory's entries. Names are IANA ones (letters, digits, '/', '_', '-',
+// '+'; no '.', so no '..'): nothing outside the database is read.
+static JSValue native_zone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+	(void)this_val;
+	if (argc < 1) return JS_NULL;
+	size_t n;
+	const char *name = JS_ToCStringLen(ctx, &n, argv[0]);
+	if (!name) return JS_EXCEPTION;
+	int ok = n > 0 && n < 256 && strlen(name) == n && name[0] != '/'; // strlen: no NUL inside
+	for (size_t i = 0; ok && i < n; i++) {
+		char c = name[i];
+		ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/' || c == '_' ||
+		     c == '-' || c == '+';
+	}
+	const char *dir = getenv("TZDIR");
+	if (!dir || !*dir) dir = "/usr/share/zoneinfo";
+	char path[1024], real[256];
+	size_t plen = (size_t)snprintf(path, sizeof path, "%s", dir), rlen = 0;
+	ok = ok && plen < sizeof path;
+	// Each part of the name: the entry of its directory with that name, the same case first.
+	for (const char *p = name; ok && *p;) {
+		const char *slash = strchr(p, '/');
+		size_t len = slash ? (size_t)(slash - p) : strlen(p);
+		char found[256] = "";
+		DIR *d = len ? opendir(path) : NULL;
+		if (d) {
+			for (struct dirent *e; (e = readdir(d));) {
+				if (strlen(e->d_name) != len || strncasecmp(e->d_name, p, len) != 0) continue;
+				memcpy(found, e->d_name, len + 1);
+				if (strncmp(e->d_name, p, len) == 0) break;
+			}
+			closedir(d);
+		}
+		ok = found[0] && plen + 1 + len < sizeof path;
+		if (ok) {
+			plen += (size_t)snprintf(path + plen, sizeof path - plen, "/%s", found);
+			rlen += (size_t)snprintf(real + rlen, sizeof real - rlen, "%s%s", rlen ? "/" : "", found);
+			p += len + (slash ? 1 : 0);
+		}
+	}
+	JSValue out = JS_NULL;
+	struct stat st;
+	FILE *f = ok && stat(path, &st) == 0 && S_ISREG(st.st_mode) ? fopen(path, "rb") : NULL;
+	if (f) {
+		enum { MAX = 1 << 20 }; // zone files are a few KB
+		unsigned char *buf = malloc(MAX);
+		size_t len = buf ? fread(buf, 1, MAX, f) : 0;
+		if (len >= 44 && memcmp(buf, "TZif", 4) == 0) {
+			out = JS_NewObject(ctx);
+			JS_SetPropertyStr(ctx, out, "name", JS_NewStringLen(ctx, real, rlen));
+			JS_SetPropertyStr(ctx, out, "data", JS_NewArrayBufferCopy(ctx, buf, len));
+		}
+		free(buf);
+		fclose(f);
+	} else if (!zone_database(dir)) {
+		out = JS_NewObject(ctx);
+		JS_SetPropertyStr(ctx, out, "missing", JS_NewString(ctx, dir));
+	}
+	JS_FreeCString(ctx, name);
+	return out;
+}
+
+// This machine's time zone name, as the C library finds it: TZ ("Europe/Paris", ":Europe/Paris"
+// or a path into the database), else the target of /etc/localtime; null when neither names one
+// (the C library then uses UTC).
+static JSValue native_local_zone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+	(void)this_val, (void)argc, (void)argv;
+	const char *tz = getenv("TZ");
+	if (tz && *tz) {
+		if (*tz == ':') tz++;
+		const char *z = strstr(tz, "zoneinfo/");
+		return JS_NewString(ctx, z ? z + 9 : tz);
+	}
+	char buf[1024];
+	ssize_t n = readlink("/etc/localtime", buf, sizeof buf - 1);
+	if (n <= 0) return JS_NULL;
+	buf[n] = 0;
+	const char *z = strstr(buf, "zoneinfo/");
+	return z ? JS_NewString(ctx, z + 9) : JS_NULL;
+}
+
 void sr_js_free(sr_js *e) {
 	if (!e) return;
 	if (e->ctx) {
@@ -120,6 +221,8 @@ sr_js *sr_js_new(const char *prelude, size_t prelude_len, const char *platform, 
 	JSValue natives = JS_NewObject(ctx);
 	JS_SetPropertyStr(ctx, natives, "log", JS_NewCFunction(ctx, native_log, "log", 1));
 	JS_SetPropertyStr(ctx, natives, "http", JS_NewCFunction(ctx, native_http, "http", 1));
+	JS_SetPropertyStr(ctx, natives, "zone", JS_NewCFunction(ctx, native_zone, "zone", 1));
+	JS_SetPropertyStr(ctx, natives, "localZone", JS_NewCFunction(ctx, native_local_zone, "localZone", 0));
 	JS_SetPropertyStr(ctx, natives, "platform", JS_NewString(ctx, platform));
 	e->api = JS_Call(ctx, fn, JS_UNDEFINED, 1, (JSValueConst *)&natives);
 	JS_FreeValue(ctx, natives);
