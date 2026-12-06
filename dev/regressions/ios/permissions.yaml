@@ -1,0 +1,12 @@
+# Issue #31: permissions all: allow grants Photos, Contacts and Calendar. iOS 26 and 27 ask
+# again for a Photos row of auth_version 1, which speedrun wrote for every service; their prompt
+# writes 2. RegressTest shows the authorizations it finds at launch, without asking.
+appId: com.speedrun.regresstest
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- assertVisible: "Photos: authorized"
+- assertVisible: "Contacts: authorized"
+- assertVisible: "Calendar: full access"

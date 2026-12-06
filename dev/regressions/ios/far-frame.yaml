@@ -1,0 +1,13 @@
+# Issue #30: an element whose frame is finite but beyond Int's range crashed the agent on every
+# read of the screen. RegressTest (dev/regressions/ios.sh) shows one with `-mode far`.
+appId: com.speedrun.regresstest
+---
+- launchApp:
+    stopApp: true
+    arguments:
+      mode: far
+- assertVisible: "Far element shown"
+- tapOn: "Count"
+- assertVisible: "Taps: 1"
+- tapOn: "Count"
+- assertVisible: "Taps: 2"
