@@ -945,6 +945,11 @@ Known differences in how, not what:
 - iOS reads React Native's checkbox and radio state from the value it spells them into
   ("checkbox, checked"), and a text field's focus from XCTest's keyboard focus
   (`hasKeyboardFocus`; `hasFocus` is the focus engine's).
+- The iOS agent sends frames as whole points clamped while still floating point (`px` in
+  Screen.swift): XCTest reports some finite frames beyond `Int`'s range (FlashList 2.x's
+  sticky-header container sits at about -1e19 while no header is pushed), and `Int(_:)` traps
+  on them before `Int32(clamping:)` can clamp: the agent crashed on every read of that
+  screen, and again after each restart (issue #30).
 - Android `hideKeyboard` presses BACK only while a keyboard is up (a window holding
   `android:id/inputArea`, whatever the keyboard app): with a field focused and no keyboard
   yet, it waits for one up to 1.5 s (Speedrun Bench's inputs flow on an emulator loaded with
