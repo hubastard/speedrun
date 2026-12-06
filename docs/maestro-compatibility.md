@@ -78,7 +78,8 @@ Conditions (`runFlow`'s and `repeat`'s `when`/`while`): `visible`, `notVisible`,
 - **`inputText` when no text field has the focus ends as a warning** that says so, at that
   step: the text may have gone nowhere. The flow goes on.
 - **Android animations are turned off** for every run and session, as is usual for UI tests,
-  and put back as they were when it ends.
+  and put back as they were when it ends (after a run that was killed, when the next one
+  ends).
 - **iOS apps started by `launchApp` animate 10x faster.** This speeds up screen transitions
   without changing what the flow sees. A flow can pass the launch argument
   `UIAnimationDragCoefficient: 1` to keep normal speed.

@@ -111,9 +111,9 @@ Device :: struct {
 	motion_was: Maybe(bool), // iOS: as it was before this run changed it, restored by device_stop
 	motion_writer:  os.Process, // iOS: the `defaults write` setting it, while motion_writing
 	motion_writing: bool,
-	scales_was:     string, // Android: the three animation scales as found (device_prepare), "" when as wanted
+	scales_kept:    bool, // Android: this run set the animation scales (device_prepare); as found: SCALES_RECORD
 	keys_on:        bool, // Android: this run turned the key service on (key_service_on)
-	a11y_was:       string, // Android: accessibility_enabled as found, when the key service changed it
+	a11y_was:       string, // Android: accessibility_enabled as found ("null" or "0"), when the key service changed it
 }
 
 // The device adb talks to (--device); empty: adb's default (ANDROID_SERIAL, or the only one).
@@ -191,29 +191,56 @@ adb :: proc(args: ..string) -> (out: string, ok: bool) {
 	return strings.trim_space(strings.concatenate({string(stdout), string(stderr)}, context.temp_allocator)), false
 }
 
-// The animation scales speedrun turns off for a run and puts back afterwards (device_stop).
+// The animation scales as a run found them, kept on the device while it runs: the scale the
+// run set, then the three it found ("0 1.0 1.0 null"; "null": never set, which Android reads
+// as 1). On the device, not in this process: a run that could not put them back (kill -9, a
+// crash) leaves the record, and the next run puts back what it holds (issue #33).
 @(private = "file")
-ANIMATION_SCALES :: [3]string{"window_animation_scale", "transition_animation_scale", "animator_duration_scale"}
+SCALES_RECORD :: "/data/local/tmp/speedrun-scales"
+
+// The shell commands that set the animation scales to `scale`, the scales found kept in
+// SCALES_RECORD. A record already there with the scales still as its run set them: that run
+// did not put them back, and what it found is kept instead (scales changed since, by hand or
+// by another tool, are kept as they are now). Already as wanted: no record, nothing to put
+// back. A run that prepares twice (bench) keeps what the first found.
+@(private = "file")
+set_scales :: proc(scale: string) -> string {
+	return strings.concatenate({
+		`now="$(settings get global window_animation_scale) $(settings get global transition_animation_scale) `,
+		`$(settings get global animator_duration_scale)"; `,
+		`if [ -f `, SCALES_RECORD, ` ] && read s was < `, SCALES_RECORD, ` && [ "$now" = "$s $s $s" ]; then now="$was"; fi; `,
+		`if [ "$now" = "`, scale, ` `, scale, ` `, scale, `" ]; then rm -f `, SCALES_RECORD,
+		`; else echo "`, scale, ` $now" > `, SCALES_RECORD, `; fi; `,
+		"settings put global window_animation_scale ", scale, "; settings put global transition_animation_scale ", scale,
+		"; settings put global animator_duration_scale ", scale, "; ",
+	}, context.temp_allocator)
+}
+
+// The shell commands that put the animation scales back as SCALES_RECORD has them, and
+// delete it. Each value is a number or "null": nothing else goes into settings.
+@(private = "file")
+RESTORE_SCALES ::
+	`if [ -f ` + SCALES_RECORD + ` ] && read s w t a < ` + SCALES_RECORD + `; then ` +
+	`p() { case "$2" in null) settings delete global $1 > /dev/null;; *[!0-9.]*|"") ;; *) settings put global $1 "$2";; esac; }; ` +
+	`p window_animation_scale "$w"; p transition_animation_scale "$t"; p animator_duration_scale "$a"; ` +
+	`rm -f ` + SCALES_RECORD + `; fi; `
 
 // Leaves the device ready for a UiAutomation client: the animation scales --animations wants
-// (off by default, as for any UI test; as they were found kept in d.scales_was) and no agent
-// of an earlier run left holding the UiAutomation slot. Copies of other agent builds are
-// deleted; present reports whether this build's is already there.
+// (off by default, as for any UI test; as they were found kept on the device, set_scales)
+// and no agent of an earlier run left holding the UiAutomation slot. Copies of other agent
+// builds are deleted; present reports whether this build's is already there.
 device_prepare :: proc(d: ^Device) -> (present: bool, err: string) {
 	if !ANDROID_AGENT {
 		return false, "This speedrun was built for iOS only (SPEEDRUN_NO_ANDROID=1), without its Android agent: build it with ./build.sh."
 	}
-	scale := android_scale()
 	script := strings.concatenate({
 		"echo serialno $(getprop ro.boot.serialno); ",
-		"echo scales $(settings get global window_animation_scale) $(settings get global transition_animation_scale) ",
-		"$(settings get global animator_duration_scale); ",
-		"settings put global window_animation_scale ", scale, "; settings put global transition_animation_scale ", scale,
-		"; settings put global animator_duration_scale ", scale, "; ",
+		set_scales(android_scale()),
 		STOP_AGENTS, "; ", STOP_MAESTRO_DRIVER, "; ",
 		"for f in /data/local/tmp/speedrun-agent-*.apk; do ",
 		`[ "$f" = `, device_apk(), ` ] && echo present || rm -f "$f"; done`,
 	}, context.temp_allocator)
+	d.scales_kept = true // before the call: one cut short may have set them
 	out, ok := adb("shell", script)
 	if !ok && strings.contains(out, "more than one device") {
 		return false, strings.concatenate({out, "\nPick one with --device <serial> (see `adb devices`)."}, context.temp_allocator)
@@ -228,20 +255,6 @@ device_prepare :: proc(d: ^Device) -> (present: bool, err: string) {
 			warned_emulator = true
 			fmt.eprintfln("\x1b[33mWarning: this Android emulator (%s) leaks memory on the computer each time an app's process ends, about 40 MB a time. A test run restarts the app often: the emulator grows by gigabytes, then the computer stalls (minutes-long freezes, \"isn't responding\" dialogs, failed flows). Emulator 37.2.13 fixes it (https://issuetracker.google.com/568480829): update it (sdkmanager --install emulator, or Android Studio's SDK Manager) and restart the emulator.\x1b[0m", v)
 		}
-	}
-	// "scales 1 1 1" ("null" for one never set, which Android reads as 1). Already as wanted:
-	// nothing to put back. A run that prepares twice (bench) keeps what the first found.
-	for line in strings.split_lines(out, context.temp_allocator) {
-		if !strings.has_prefix(line, "scales ") do continue
-		scales := strings.trim_space(line[len("scales "):])
-		want := strconv.parse_f64(scale) or_else 0
-		as_wanted := true
-		for v in strings.fields(scales, context.temp_allocator) {
-			f, ok := strconv.parse_f64(v)
-			if v == "null" do f, ok = 1, true
-			if !ok || f != want do as_wanted = false
-		}
-		if d.scales_was == "" && !as_wanted do d.scales_was = strings.clone(scales)
 	}
 	return strings.contains(out, "present"), ""
 }
@@ -281,25 +294,15 @@ android_scale :: proc() -> string {
 	return "0"
 }
 
-// The shell commands that put the animation scales back as device_prepare found them.
+// The shell commands that put the animation scales back as device_prepare found them. Nothing
+// is freed here, nor in key_service_off: device_stop also runs in the signal handler, under
+// another allocator than the run's (an arena), and freeing the run's copy of the scales there
+// aborted speedrun before it had put anything back (issue #33).
 @(private = "file")
 restore_scales :: proc(d: ^Device) -> string {
-	if d.scales_was == "" do return ""
-	b := strings.builder_make(context.temp_allocator)
-	keys := ANIMATION_SCALES
-	for v, i in strings.fields(d.scales_was, context.temp_allocator) {
-		if i >= len(keys) do break
-		key := keys[i]
-		// Each value is a number or "null" from settings get: nothing else goes into the shell.
-		if v == "null" {
-			fmt.sbprintf(&b, "settings delete global %s > /dev/null; ", key)
-		} else if _, ok := strconv.parse_f64(v); ok {
-			fmt.sbprintf(&b, "settings put global %s %s; ", key, v)
-		}
-	}
-	delete(d.scales_was)
-	d.scales_was = ""
-	return strings.to_string(b)
+	if !d.scales_kept do return ""
+	d.scales_kept = false
+	return RESTORE_SCALES
 }
 
 // The agent's key service (KeyService.kt), which sends Backspace through the focused field's
@@ -339,7 +342,11 @@ key_service_on :: proc(d: ^Device, verbose: bool) {
 	for line in strings.split_lines(out, context.temp_allocator) {
 		if !strings.has_prefix(line, "a11y ") do continue
 		d.keys_on = true
-		if was := strings.trim_space(line[len("a11y "):]); was != "1" do d.a11y_was = strings.clone(was)
+		// Literals, not a copy of the line: key_service_off frees nothing (restore_scales).
+		switch strings.trim_space(line[len("a11y "):]) {
+		case "null": d.a11y_was = "null"
+		case "0":    d.a11y_was = "0"
+		}
 	}
 }
 
@@ -360,7 +367,6 @@ key_service_off :: proc(d: ^Device) -> string {
 	case "null": strings.write_string(&b, "cmd settings delete secure accessibility_enabled > /dev/null; ")
 	case "0":    strings.write_string(&b, "cmd settings put secure accessibility_enabled 0; ")
 	}
-	if d.a11y_was != "" do delete(d.a11y_was)
 	d.a11y_was = ""
 	return strings.to_string(b)
 }
