@@ -736,7 +736,6 @@ exec :: proc(r: ^Runner, c: ^Cmd) -> (mutating: bool, err: Err) {
 		return true, nil
 	case Open_Link:
 		link := eval(r, d.link) or_return
-		if strings.contains(link, " ") do return false, "links with spaces are not supported yet"
 		// Web: the page opens it (Maestro adds https:// to a link without a scheme).
 		if r.dev.platform == .Web {
 			url := link if strings.has_prefix(link, "http") else strings.concatenate({"https://", link}, r.alloc)
@@ -766,7 +765,7 @@ exec :: proc(r: ^Runner, c: ^Cmd) -> (mutating: bool, err: Err) {
 			}
 		}
 		if !op_mark(r.c) do return true, AGENT_LOST
-		_ = shell(r, "am start -a android.intent.action.VIEW -d %s %s", link, browser)
+		android_open_link(r, link, browser)
 		settle(r) or_return
 		if d.auto_verify do auto_verify(r, eval(r, d.app_id) or_return) or_return
 		return true, nil
@@ -3943,6 +3942,25 @@ shell :: proc(r: ^Runner, format: string, args: ..any) -> string {
 	out, _ := op_shell(r.c, fmt.tprintf(format, ..args), r.alloc)
 	note(r, "shell %.0f ms: %s -> %d bytes", us(t) / 1000, fmt.tprintf(format, ..args), len(out))
 	return out
+}
+
+// Android openLink: `am start -a android.intent.action.VIEW -d "<link>"` through the device's
+// shell, the link inside double quotes and not escaped (issue #29). A link with a space stays
+// one argument, and a flow can end the quotes to add `am start` arguments (`<link>" -f
+// 0x10008000 -d "<link>`: intent flags, which openLink has no field for); `$`, a backquote and
+// `\` are the shell's there too. The agent's shell splits on spaces and runs no shell, so a
+// link with none of those characters goes through it, as fast as any other command and with
+// the same result; any other through adb's shell.
+android_open_link :: proc(r: ^Runner, link, browser: string) {
+	START :: "am start -a android.intent.action.VIEW -d "
+	if !strings.contains_any(link, " \"$`\\") {
+		_ = shell(r, "%s%s %s", START, link, browser)
+		return
+	}
+	cmd := fmt.tprintf(`%s"%s" %s`, START, link, browser)
+	t := time.tick_now()
+	out, _ := adb("shell", cmd)
+	note(r, "adb shell %.0f ms: %s -> %d bytes", us(t) / 1000, cmd, len(out))
 }
 
 // Android: the display's short and long sides, from `wm size` (its override size, when one is

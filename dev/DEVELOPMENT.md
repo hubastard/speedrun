@@ -237,8 +237,12 @@ what is still slow: `dev/TO_IMPROVE.md`.
   run. The service reads window content only to find the focused field as input starts, and
   hands nothing it reads to anyone.
 - The Android agent's `SHELL` is no shell: it splits the command on spaces and runs it, so a
-  flow's values (an app id, a link) cannot add commands. Only `adb shell` strings go through
-  a shell (launch arguments: quoted, `sh_quote`).
+  flow's values (an app id) cannot add commands. Only `adb shell` strings go through a shell
+  (launch arguments: quoted, `sh_quote`). `openLink`'s link is the exception, by design: one
+  with a space, `"`, `$`, a backquote or `\` goes to `am start` through adb's shell inside
+  double quotes, unescaped, so a flow can append `am start`'s arguments after it (issue #29).
+  A link made from outside data (an `http` response) can then run commands on the device as
+  the shell user: a flow should check such a link first.
 - Flow scripts' `http` runs curl for http and https only, redirects included: no `file://`.
 - Temp files come from `private_temp_file` (created exclusively, 0600): a shared Linux /tmp
   can hold another user's link under a predictable name.
@@ -564,6 +568,12 @@ client's reload, a scroll dragged a list before its screen showed).
 `openLink: autoVerify` on Android picks the flow's app in the "Open with" dialog by its name,
 as Maestro does; the agent reads that name on the device (the app's label in the device's
 language) where Maestro pulls and parses the APK. Then Chrome's first-run screens.
+
+`openLink` on Android runs `am start -a android.intent.action.VIEW -d "<link>"` with the link
+in double quotes, unescaped (issue #29): a link with a space is one argument,
+and flows append `am start`'s arguments after it (`<link>" -f 0x10008000 -d "<link>`, the
+flags a notification's tap starts an activity with). A link with none of `` "$`\`` and no
+space goes through the agent's `SHELL` (no shell, same result); any other through adb's.
 
 On iOS (simulators), the same commands run, with Maestro's iOS behavior: `back` does nothing
 (use the navigation bar's `BackButton`), `killApp` is `stopApp`, only ENTER, BACKSPACE, HOME and
