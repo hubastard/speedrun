@@ -582,7 +582,11 @@ attribute mapping; `clearState` empties the app's folders (Maestro reinstalls it
 Maestro's does (a Flutter app's: its Done key); airplane mode does nothing (no simulator has it). Permissions (`launchApp`
 grants all by default, as in Maestro) are written to the simulator's privacy database the
 way Maestro's `applesimutils` does, so neither is needed; location goes through
-`simctl privacy`. The notification-permission alert is answered as Maestro's runner does: a
+`simctl privacy`. A Photos row is written with `auth_version` 2 from iOS 26 on, as the
+system's prompt writes it: iOS 26 and 27 ask again for a row of version 1, whatever it grants
+(issue #31), and iOS 26's `simctl privacy grant photos` writes 1, which does not take either.
+Contacts and Calendar take 2 from iOS 27 on, as its simctl writes them (either version
+works); every other service 1. The notification-permission alert is answered as Maestro's runner does: a
 read that shows it taps Allow or Don't Allow, after the last permissions given (a flow's
 `notifications:`, else `all:`, `allow` by default with `launchApp`); reads come from SpringBoard
 while it is the only active app, so the alert is in the hierarchy, as in Maestro. Not yet:
