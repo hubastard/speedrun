@@ -971,6 +971,13 @@ Known differences in how, not what:
   sticky-header container sits at about -1e19 while no header is pushed), and `Int(_:)` traps
   on them before `Int32(clamping:)` can clamp: the agent crashed on every read of that
   screen, and again after each restart (issue #30).
+- The iOS agent passes the `NSError **` argument of XCTest's private selectors
+  (`hitTestElement:withPoint:error:`, `attributesForElement:attributes:error:`,
+  `_setAXTimeout:error:`) as an `AutoreleasingUnsafeMutablePointer`. The error written there
+  is autoreleased; through an `UnsafeMutablePointer`, Swift released it once more, and the
+  agent crashed in `objc_release` when the run loop drained its pool after a hit test that
+  failed: a tap on an element whose center is off the screen, or the empty-read diagnostics
+  over content XCTest cannot resolve (issue #37).
 - Android `hideKeyboard` presses BACK only while a keyboard is up (a window holding
   `android:id/inputArea`, whatever the keyboard app): with a field focused and no keyboard
   yet, it waits for one up to 1.5 s (Speedrun Bench's inputs flow on an emulator loaded with

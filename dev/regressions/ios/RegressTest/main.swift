@@ -7,7 +7,8 @@ import UIKit
 // the Photos, Contacts and Calendar authorizations as the app sees them, without asking (issue
 // #31), and,
 // launched with `-mode far`, an accessibility element whose frame is finite but beyond Int's
-// range, as XCTest reports for some off-screen React Native views (issue #30).
+// range, as XCTest reports for some off-screen React Native views (issue #30); launched with
+// `-mode below`, a button whose center is below the screen, where the hit test fails (issue #37).
 final class ViewController: UIViewController {
     let photos = UILabel()
     let contacts = UILabel()
@@ -42,6 +43,16 @@ final class ViewController: UIViewController {
         view.addSubview(stack)
         NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
                                      stack.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
+        if UserDefaults.standard.string(forKey: "mode") == "below" {
+            // 170 points of its 900 on the screen: enough to be tapped, its center well below.
+            let below = UIButton(type: .system)
+            below.setTitle("Below the screen", for: .normal)
+            below.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(below)
+            NSLayoutConstraint.activate([below.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                                         below.topAnchor.constraint(equalTo: view.bottomAnchor, constant: -170),
+                                         below.heightAnchor.constraint(equalToConstant: 900)])
+        }
         showPhotos()
         NotificationCenter.default.addObserver(self, selector: #selector(showPhotos),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)

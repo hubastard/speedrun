@@ -1,0 +1,13 @@
+# Issue #37: a hit test that failed crashed the agent (SIGSEGV in objc_release) once the run
+# loop drained its autorelease pool: the NSError it wrote was released once too often. A tap
+# hit-tests the element's center first, and RegressTest's button with `-mode below` has its
+# center below the screen, where the hit test fails.
+appId: com.speedrun.regresstest
+---
+- launchApp:
+    stopApp: true
+    arguments:
+      mode: below
+- tapOn: "Below the screen"
+- tapOn: "Count"
+- assertVisible: "Taps: 1"
