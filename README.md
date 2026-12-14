@@ -6,6 +6,7 @@ The journey and the web flows as Speedrun's CI ran them after each push to `main
 
 | Commit | Date | Journey, Android | Journey, iOS | Speedrun's web flows, Chrome | Speedrun's web flows, Firefox | Real World App, Chrome | Real World App, Firefox |
 |---|---|---|---|---|---|---|---|
+| [`abbed6a`](https://github.com/hubastard/speedrun/commit/abbed6a7ca30a0656ec1dfa0e1bac8172242f7d8) Merge pull request #38 from christopherklint97/ios-nserror-a | 2026-12-14 23:48 | 41.4 s ▼ −25% | 42.4 s | 3.16 s | 3.63 s | 5.03 s ▼ −25% | 7.26 s ▼ −22% |
 | [`d9e560c`](https://github.com/hubastard/speedrun/commit/d9e560cd51340a392a649e81f604fe1d82d70860) Flow scripts: Intl.DateTimeFormat in the locales of 36 langu | 2026-12-06 01:50 | 59.1 s ▲ +43% | 47.1 s | 3.11 s | 3.66 s | 5.53 s ▼ −17% | 8.40 s |
 | [`333b276`](https://github.com/hubastard/speedrun/commit/333b27635e7380be4bd89681d48fcb0ce3356308) Journey: regression checks for issues #29 to #33 on the emul | 2026-12-06 00:23 | 57.3 s ▲ +38% | 39.9 s | 3.15 s | 4.15 s | 6.66 s | 9.28 s |
 | [`d24064f`](https://github.com/hubastard/speedrun/commit/d24064f748fb3fd8c77f0c74091f710b31f60daa) Merge pull request #36 from EmiloTypo/android-restore-animat | 2026-12-06 00:19 | 55.3 s ▲ +33% | 45.4 s | 3.17 s | 4.21 s | 7.03 s ▲ +33% | 11.08 s ▲ +41% |
