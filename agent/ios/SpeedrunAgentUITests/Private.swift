@@ -1,6 +1,8 @@
 // XCTest's private API, reached through the Objective-C runtime. Every entry point is looked
 // up before use: a missing one is an error naming it, never a crash, so a new Xcode that
 // renames something degrades into a clear message.
+// An `NSError **` argument is an AutoreleasingUnsafeMutablePointer: the error written there is
+// autoreleased, and with an UnsafeMutablePointer Swift releases it once more (issue #37).
 import XCTest
 
 enum Private {
@@ -40,7 +42,7 @@ enum Private {
         guard let client = axClient() else { return nil }
         let sel = NSSelectorFromString("hitTestElement:withPoint:error:")
         guard client.responds(to: sel) else { return nil }
-        typealias Hit = @convention(c) (NSObject, Selector, NSObject, CGPoint, UnsafeMutablePointer<NSError?>?) -> Unmanaged<NSObject>?
+        typealias Hit = @convention(c) (NSObject, Selector, NSObject, CGPoint, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Unmanaged<NSObject>?
         var error: NSError?
         return unsafeBitCast(client.method(for: sel), to: Hit.self)(client, sel, app, hardwarePoint(point), &error)?.takeUnretainedValue()
     }
@@ -67,7 +69,7 @@ enum Private {
         guard let client = axClient() else { return nil }
         let sel = NSSelectorFromString("attributesForElement:attributes:error:")
         guard client.responds(to: sel) else { return nil }
-        typealias Attributes = @convention(c) (NSObject, Selector, NSObject, NSArray, UnsafeMutablePointer<NSError?>?) -> Unmanaged<NSDictionary>?
+        typealias Attributes = @convention(c) (NSObject, Selector, NSObject, NSArray, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Unmanaged<NSDictionary>?
         var error: NSError?
         return unsafeBitCast(client.method(for: sel), to: Attributes.self)(client, sel, element, keys as NSArray, &error)?.takeUnretainedValue()
     }
@@ -98,7 +100,7 @@ enum Private {
               let client = device.perform(interface)?.takeUnretainedValue() as? NSObject else { return false }
         let withError = NSSelectorFromString("_setAXTimeout:error:")
         if client.responds(to: withError) {
-            typealias Set = @convention(c) (NSObject, Selector, Double, UnsafeMutablePointer<NSError?>?) -> Bool
+            typealias Set = @convention(c) (NSObject, Selector, Double, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
             var error: NSError?
             return unsafeBitCast(client.method(for: withError), to: Set.self)(client, withError, seconds, &error)
         }

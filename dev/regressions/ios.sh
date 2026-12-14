@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The iOS regression checks (issues #30 and #31): builds RegressTest for the simulator, installs
+# The iOS regression checks (issues #30, #31 and #37): builds RegressTest for the simulator, installs
 # it on DEVICE (a booted simulator's UDID, default: booted) and runs dev/regressions/ios/*.yaml.
 # Needs Xcode. From the repository's root:
 #   DEVICE=<udid> dev/regressions/ios.sh [path/to/speedrun] [speedrun test's options...]

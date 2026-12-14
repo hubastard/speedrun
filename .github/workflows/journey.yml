@@ -245,8 +245,8 @@ jobs:
             | tee "$RUNNER_TEMP/sign-in.log"
           if grep "clear state: reinstalling" "$RUNNER_TEMP/sign-in.log"; then exit 1; fi
 
-      # Issues #30 (a frame beyond Int's range crashed the agent) and #31 (Photos not granted on
-      # iOS 26 and 27): RegressTest, built here.
+      # Issues #30 (a frame beyond Int's range crashed the agent), #31 (Photos not granted on
+      # iOS 26 and 27) and #37 (a hit test that failed crashed the agent): RegressTest, built here.
       - name: Run the regression checks on the simulator
         if: success() || failure()
         env:
